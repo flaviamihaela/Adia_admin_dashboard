@@ -1,0 +1,26 @@
+{
+  "name": "adia-admin-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node20 --outfile=dist/handler.js --external:@aws-sdk/*",
+    "build:local": "esbuild src/local.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/local.cjs --external:@aws-sdk/*",
+    "dev": "npm run build:local && node dist/local.cjs",
+    "deploy": "npm run build && serverless deploy"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.750.0",
+    "@aws-sdk/s3-request-presigner": "^3.750.0",
+    "google-auth-library": "^9.15.1"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.147",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.5",
+    "esbuild": "^0.25.0",
+    "express": "^4.21.2",
+    "serverless": "^3.39.0",
+    "typescript": "^5.7.3"
+  }
+}
