@@ -4,7 +4,7 @@
     "AllowedMethods": ["GET", "PUT", "HEAD"],
     "AllowedOrigins": [
       "http://localhost:5173",
-      "https://main.d1234.amplifyapp.com"
+      "https://main.d3ls90i5scqfzx.amplifyapp.com"
     ],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3600

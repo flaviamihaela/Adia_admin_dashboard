@@ -17,18 +17,26 @@ export function GalleryPanel() {
   const [uploading, setUploading] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
     if (!token) return;
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setError(null);
     try {
       const data = await getGallery(token);
-      setItems(data.items);
+      if (sequence === loadSequence.current) {
+        setItems(data.items);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load gallery");
+      if (sequence === loadSequence.current) {
+        setError(e instanceof Error ? e.message : "Failed to load gallery");
+      }
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) {
+        setLoading(false);
+      }
     }
   }, [token]);
 
@@ -136,7 +144,14 @@ export function GalleryPanel() {
         </div>
       </header>
 
-      {error && <div className="banner error">{error}</div>}
+      {error && (
+        <div className="banner error">
+          {error}
+          <button className="btn ghost" onClick={load}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p className="muted center">Loading gallery…</p>
@@ -160,12 +175,7 @@ export function GalleryPanel() {
                       preload="metadata"
                     />
                   ) : (
-                    <img
-                      src={item.thumbnailUrl}
-                      alt={item.name}
-                      loading="lazy"
-                      draggable={false}
-                    />
+                    <ImagePreview item={item} />
                   )
                 ) : (
                   <span className="thumb-placeholder">
@@ -207,5 +217,49 @@ export function GalleryPanel() {
         </ul>
       )}
     </section>
+  );
+}
+
+function ImagePreview({ item }: { item: GalleryItem }) {
+  const preferredUrl = item.thumbnailUrl ?? item.sourceUrl ?? null;
+  const [src, setSrc] = useState(preferredUrl);
+  const retryCount = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    retryCount.current = 0;
+    setSrc(preferredUrl);
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
+  }, [preferredUrl]);
+
+  if (!src) {
+    return <span className="thumb-placeholder">◻</span>;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={item.name}
+      loading="lazy"
+      draggable={false}
+      onError={() => {
+        if (item.sourceUrl && src !== item.sourceUrl) {
+          setSrc(item.sourceUrl);
+          return;
+        }
+        if (retryCount.current >= 2) {
+          setSrc(null);
+          return;
+        }
+
+        const retryUrl = item.sourceUrl ?? preferredUrl;
+        const delay = 400 * 2 ** retryCount.current;
+        retryCount.current += 1;
+        setSrc(null);
+        retryTimer.current = setTimeout(() => setSrc(retryUrl), delay);
+      }}
+    />
   );
 }

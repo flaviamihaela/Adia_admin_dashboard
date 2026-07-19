@@ -1,6 +1,5 @@
 import {
   GetObjectCommand,
-  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -21,6 +20,7 @@ export interface GalleryItem {
   type: "image" | "video";
   order: number;
   thumbnailUrl?: string;
+  sourceUrl?: string;
 }
 
 export interface Gallery {
@@ -62,6 +62,7 @@ export async function writeGallery(gallery: Gallery): Promise<void> {
       Bucket: bucket(),
       Key: galleryKey(),
       ContentType: "application/json",
+      CacheControl: "no-store, no-cache, max-age=0, must-revalidate",
       Body: JSON.stringify(gallery, null, 2),
     })
   );
@@ -75,13 +76,18 @@ export async function presignedUploadUrl(
     Bucket: bucket(),
     Key: key,
     ContentType: contentType,
+    CacheControl: "no-store, max-age=0",
   });
   const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 900 });
   return { uploadUrl, key };
 }
 
 export async function presignedGetUrl(key: string): Promise<string> {
-  const command = new GetObjectCommand({ Bucket: bucket(), Key: key });
+  const command = new GetObjectCommand({
+    Bucket: bucket(),
+    Key: key,
+    ResponseCacheControl: "no-store, no-cache, max-age=0, must-revalidate",
+  });
   return getSignedUrl(s3, command, { expiresIn: 3600 });
 }
 
@@ -90,24 +96,12 @@ export async function enrichWithThumbnails(
 ): Promise<GalleryItem[]> {
   return Promise.all(
     items.map(async (item) => {
-      const thumbKey = item.key.replace(/^media\//, "thumbnails/");
-      const key = (await objectExists(thumbKey)) ? thumbKey : item.key;
-      if (!(await objectExists(key))) {
-        return item;
-      }
-      const thumbnailUrl = await presignedGetUrl(key);
-      return { ...item, thumbnailUrl };
+      // Signing does not require an S3 read. Avoid per-item HEAD requests: they
+      // add latency and previously turned transient failures into missing URLs.
+      const sourceUrl = await presignedGetUrl(item.key);
+      return { ...item, thumbnailUrl: sourceUrl, sourceUrl };
     })
   );
-}
-
-async function objectExists(key: string): Promise<boolean> {
-  try {
-    await s3.send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function emptyGallery(): Gallery {
